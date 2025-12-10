@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title id="app-title">Govt Reports App</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --primary: #6200ea;
+            --primary-dark: #3700b3;
+            --bg: #f5f5f5;
+            --white: #ffffff;
+            --text: #333;
+            --danger: #dc3545;
+            --success: #28a745; /* New color for edit */
+            --info: #007bff; /* New color for view/info */
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 0;
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* --- App Header --- */
+        header {
+            background-color: var(--primary);
+            color: var(--white);
+            height: 60px;
+            display: grid;
+            grid-template-columns: 80px 1fr 100px;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            padding: 0 5px;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.1rem;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Left Action Container (Holds History or Back) */
+        #left-action-container {
+            display: flex;
+            align-items: center;
+            height: 100%;
+        }
+
+        #history-btn {
+            background: none;
+            border: none;
+            color: var(--white);
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 5px;
+            text-decoration: underline;
+        }
+        
+        /* Back Button */
+        #back-btn {
+            font-size: 1.5rem;
+            cursor: pointer;
+            font-weight: bold;
+            height: 40px;
+            width: 40px;
+            display: none; 
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+        #back-btn:active { background-color: rgba(255,255,255,0.2); }
+
+        /* Right Side Actions Container */
+        #header-right-action {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            height: 100%;
+        }
+
+        /* The + Button */
+        #add-report-btn {
+            font-size: 2rem;
+            cursor: pointer;
+            font-weight: 400;
+            height: 40px;
+            width: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            border-radius: 50%;
+            pointer-events: auto; 
+            padding: 0;
+            margin-right: 5px;
+        }
+        #add-report-btn:active {
+            background-color: rgba(255,255,255,0.2);
+        }
+
+        /* Download Button (Rightmost) */
+        #download-btn {
+            display: none;
+            font-size: 1.2rem;
+            background: none;
+            border: none;
+            color: white;
+            cursor: pointer;
+            padding: 5px;
+        }
+        
+        /* Language Selector */
+        #lang-selector {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 6px;
+            font-size: 0.8rem;
+            margin-left: 10px;
+            cursor: pointer;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            text-align: center;
+        }
+        #lang-selector option {
+            color: var(--text);
+            background: var(--white);
+        }
+
+        /* --- Main Content --- */
+        main {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* Screens */
+        .screen {
+            display: none;
+            animation: fadeIn 0.3s;
+            width: 100%;
+        }
+
+        .screen.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Forms */
+        .form-group {
+            margin-bottom: 15px;
+            width: 100%;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #555;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            box-sizing: border-box; 
+            font-size: 1rem;
+            background: #fff;
+        }
+
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(98, 0, 234, 0.1);
+        }
+
+        /* Buttons */
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 15px;
+            margin-bottom: 30px; 
+        }
+
+        .btn:hover {
+            background-color: var(--primary-dark);
+        }
+        
+        .delete-btn {
+            background-color: var(--danger);
+            margin-top: 10px;
+        }
+        
+        /* --- List Items (Templates & History) --- */
+        
+        /* Report List Items (Home Screen) */
+        .report-card, .history-item {
+            background: var(--white);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border-left: 4px solid var(--primary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .report-info {
+            cursor: pointer;
+            flex-grow: 1;
+        }
+        
+        .action-icons {
+            display: flex;
+            gap: 5px; 
+            align-items: center;
+        }
+        
+        /* Base icon style */
+        .action-icons span {
+            cursor: pointer;
+            font-size: 1.2rem;
+            padding: 6px;
+            border-radius: 50%;
+            transition: background 0.2s;
+            line-height: 1; 
+        }
+        
+        /* Specific Icon Styles */
+        .delete-icon {
+            color: var(--danger);
+        }
+        .edit-icon {
+            color: var(--success);
+        }
+        .view-icon {
+            color: var(--info);
+        }
+
+        .delete-icon:hover { background-color: rgba(220, 53, 69, 0.1); }
+        .edit-icon:hover { background-color: rgba(40, 167, 69, 0.1); }
+        .view-icon:hover { background-color: rgba(0, 123, 255, 0.1); }
+
+
+        /* History Screen Styling */
+        .history-item {
+            border-left: 4px solid var(--info); /* Use info color for history */
+        }
+        
+        .filter-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .filter-group input, .filter-group select {
+            flex: 1;
+            min-width: 0;
+            padding: 8px 12px;
+        }
+        
+        /* Branding */
+        .branding {
+            position: fixed;
+            bottom: 10px;
+            right: 15px;
+            font-size: 0.7rem;
+            color: #999;
+            pointer-events: none;
+            z-index: 50;
+            background: rgba(245,245,245,0.8);
+            padding: 2px 5px;
+            border-radius: 4px;
+        }
+
+        /* --- PDF Preview Screen Styling --- */
+        #preview-screen {
+            overflow-x: auto; 
+            padding-bottom: 20px; 
+        }
+        
+        #pdf-content {
+            min-width: 100%; 
+            padding: 15px;
+        }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 20px; 
+            font-size: 12px; 
+            table-layout: auto; 
+            min-width: 600px;
+        }
+        table, th, td { border: 1px solid black; }
+        th, td { padding: 8px; text-align: center; }
+        th { background-color: #f0f0f0; }
+
+        .pdf-meta {
+            display: flex;
+            justify-content: space-between; 
+            align-items: flex-end;
+            margin-bottom: 10px;
+            font-size: 14px;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 5px;
+        }
+        .center-text { text-align: center; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div id="left-action-container">
+            <div id="back-btn" onclick="handleBack()">&#8592;</div>
+            <button id="history-btn" onclick="showScreen('history-screen')" data-key="history">History</button>
+        </div>
+        <h1 data-key="appName">Govt Reports</h1>
+        <div id="header-right-action">
+            <div id="add-report-btn" onclick="openCreateScreen()" title="Create New Template">+</div>
+            <button id="download-btn" onclick="downloadPDF()" title="Download Report">⬇</button>
+            <select id="lang-selector" onchange="setLanguage(this.value)">
+                <option value="en">EN</option>
+                <option value="hi">HI</option>
+            </select>
+        </div>
+    </header>
+
+    <main>
+        <div id="home-screen" class="screen active">
+            <h3 data-key="reportTemplates">Report Templates</h3>
+            <div id="report-list">
+                </div>
+            <p id="empty-msg" style="text-align:center; color:#888; margin-top:50px; display:none;">
+                No templates created yet.<br>Click '+' to start.
+            </p>
+        </div>
+
+        <div id="history-screen" class="screen">
+            <h3 data-key="reportHistory">Report History</h3>
+            <div class="filter-group">
+                <input type="date" id="filter-date" onchange="renderHistory()">
+                <select id="filter-name" onchange="renderHistory()">
+                    <option value="" data-key="allReportNames">All Report Names</option>
+                </select>
+            </div>
+            <div id="history-list">
+                <p style="text-align:center; color:#888;">No reports saved yet.</p>
+            </div>
+        </div>
+
+        <div id="create-screen-1" class="screen">
+            <h3 id="create-title-header" data-key="newReportDetails">New Report Details</h3>
+            
+            <input type="hidden" id="cfg-id" value=""> 
+
+            <div class="form-group"><label data-key="reportNameApp">Report Name (App View)</label><input type="text" id="cfg-name" placeholder="e.g. Sales Jan"></div>
+            <div class="form-group"><label data-key="reportTitlePdf">Title of Report (PDF View)</label><input type="text" id="cfg-title" placeholder="e.g. Monthly Overview"></div>
+            <div class="form-group"><label data-key="descriptionOptional">Description (Optional)</label><textarea id="cfg-desc" rows="2" placeholder="Appears right side of date"></textarea></div>
+            
+            <div class="form-group">
+                <label data-key="dateFormat">Date Format</label>
+                <select id="cfg-date-format">
+                    <option value="full" data-key="fullDate">Full date</option>
+                    <option value="month" data-key="monthOnly">Month only</option>
+                </select>
+            </div>
+
+            <div class="form-group"><label data-key="noOfRows">No. of Rows</label><input type="number" id="cfg-rows" value="3" min="1" inputmode="numeric"></div>
+            <div class="form-group"><label data-key="noOfCols">No. of Columns</label><input type="number" id="cfg-cols" value="2" min="1" inputmode="numeric"></div>
+            <div class="form-group"><label data-key="rowColName">Name of Rows Column</label><input type="text" id="cfg-row-header" placeholder="e.g. Item Name / Student Name"></div>
+            
+            <div class="form-group">
+                <label data-key="totalRowRequired">Total Row Required?</label>
+                <select id="cfg-total-req"><option value="no" data-key="no">No</option><option value="yes" data-key="yes">Yes (Auto Calculate)</option></select>
+            </div>
+            
+            <div class="form-group">
+                <label data-key="mergedHeadingRequired">Merged Column Heading Required?</label>
+                <select id="cfg-merged-heading" onchange="toggleMergedInputs(this.value)">
+                    <option value="no" data-key="no">No</option>
+                    <option value="yes" data-key="yes">Yes</option>
+                </select>
+            </div>
+
+            <div id="merged-inputs" style="display:none; padding: 10px; border: 1px dashed #ccc; border-radius: 8px; margin-bottom: 15px;">
+                <div class="form-group">
+                    <label data-key="mergedHeadingName">Merged Heading Name:</label>
+                    <input type="text" id="cfg-merged-name" placeholder="e.g. Popular">
+                </div>
+                <div class="form-group">
+                    <label data-key="colFromIndex">Column From (Index):</label>
+                    <input type="number" id="cfg-merged-from" value="1" min="1" inputmode="numeric">
+                </div>
+                <div class="form-group">
+                    <label data-key="colToIndex">Column To (Index):</label>
+                    <input type="number" id="cfg-merged-to" value="2" min="1" inputmode="numeric">
+                </div>
+            </div>
+            
+            <div class="form-group"><label data-key="extraQuestion">Extra Question (Optional)</label><input type="text" id="cfg-ques" placeholder="e.g. Any Remarks?"></div>
+
+            <button class="btn" onclick="goToNaming()" id="create-next-btn" data-key="nextNameHeaders">Next: Name Headers</button>
+        </div>
+
+        <div id="create-screen-2" class="screen">
+            <h3 id="naming-title-header" data-key="defineHeaders">Define Headers</h3>
+            <div id="naming-inputs"></div>
+            <button class="btn" onclick="saveReportTemplate()" id="save-template-btn" data-key="submitSave">Submit & Save</button>
+        </div>
+
+        <div id="fill-screen" class="screen">
+            <h3 id="fill-title">Fill Report</h3>
+            
+            <input type="hidden" id="fill-report-id" value=""> 
+            <input type="hidden" id="fill-template-id" value=""> 
+
+            <div id="fill-date-container" class="form-group">
+                </div>
+            <div id="fill-question-container" class="form-group" style="display:none;">
+                <label id="fill-question-label"></label><input type="text" id="fill-answer">
+            </div>
+            <hr style="border: 0; border-top: 1px solid #ddd; margin: 15px 0;">
+            <div id="fill-inputs"></div>
+            <button class="btn" onclick="generateReportView()" id="fill-generate-btn" data-key="generateReport">Generate Report</button>
+        </div>
+
+        <div id="preview-screen" class="screen">
+            <div id="pdf-content">
+                </div>
+        </div>
+
+        <div class="branding">Made By Mukesh Kumari</div>
+    </main>
+
+<script>
+    // --- Localization Data ---
+    const translations = {
+        en: {
+            appName: "Govt Reports",
+            history: "History",
+            reportTemplates: "Report Templates",
+            reportHistory: "Report History",
+            newReportDetails: "New Report Details",
+            editReportDetails: "Edit Report Template", /* NEW */
+            reportNameApp: "Report Name (App View)",
+            reportTitlePdf: "Title of Report (PDF View)",
+            descriptionOptional: "Description (Optional)",
+            dateFormat: "Date Format",
+            fullDate: "Full date",
+            monthOnly: "Month only",
+            noOfRows: "No. of Rows",
+            noOfCols: "No. of Columns",
+            rowColName: "Name of Rows Column",
+            totalRowRequired: "Total Row Required?",
+            mergedHeadingRequired: "Merged Column Heading Required?",
+            mergedHeadingName: "Merged Heading Name:",
+            colFromIndex: "Column From (Index):",
+            colToIndex: "Column To (Index):",
+            extraQuestion: "Extra Question (Optional)",
+            nextNameHeaders: "Next: Name Headers",
+            defineHeaders: "Define Headers",
+            editHeaders: "Edit Headers", /* NEW */
+            submitSave: "Submit & Save",
+            updateTemplate: "Update Template", /* NEW */
+            updateReport: "Update Report", /* NEW */
+            fillReport: "Fill Report",
+            editFillReport: "Edit Report Data", /* NEW */
+            date: "Date",
+            month: "Month",
+            generateReport: "Generate Report",
+            no: "No",
+            yes: "Yes (Auto Calculate)",
+            allReportNames: "All Report Names",
+            emptyMsgLine1: "No templates created yet.",
+            emptyMsgLine2: "Click '+' to start.",
+            confirmDeleteTemplate: (name) => `Are you sure you want to delete the template "${name}"? This action cannot be undone.`,
+            confirmDeleteHistory: (name, date) => `Are you sure you want to delete the saved report "${name} (${date})"? This action cannot be undone.`,
+            columnNames: "Column Names",
+            rowNames: "Row Names",
+            col: "Col",
+            row: "Row",
+            total: "TOTAL",
+            generated: "Generated",
+            months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        },
+        hi: {
+            appName: "सरकारी रिपोर्टें",
+            history: "इतिहास",
+            reportTemplates: "रिपोर्ट टेम्पलेट",
+            reportHistory: "रिपोर्ट इतिहास",
+            newReportDetails: "नई रिपोर्ट विवरण",
+            editReportDetails: "रिपोर्ट टेम्पलेट संपादित करें", /* NEW */
+            reportNameApp: "रिपोर्ट नाम (ऐप देखें)",
+            reportTitlePdf: "रिपोर्ट का शीर्षक (पीडीएफ देखें)",
+            descriptionOptional: "विवरण (वैकल्पिक)",
+            dateFormat: "दिनांक प्रारूप",
+            fullDate: "पूरी तारीख",
+            monthOnly: "केवल माह",
+            noOfRows: "पंक्तियों की संख्या",
+            noOfCols: "स्तंभों की संख्या",
+            rowColName: "पंक्ति स्तंभ का नाम",
+            totalRowRequired: "कुल पंक्ति आवश्यक है?",
+            mergedHeadingRequired: "विलय किया गया शीर्षलेख आवश्यक है?",
+            mergedHeadingName: "विलय किए गए शीर्षलेख का नाम:",
+            colFromIndex: "स्तंभ से (इंडेक्स):",
+            colToIndex: "स्तंभ तक (इंडेक्स):",
+            extraQuestion: "अतिरिक्त प्रश्न (वैकल्पिक)",
+            nextNameHeaders: "अगला: शीर्षलेखों का नाम दें",
+            defineHeaders: "शीर्षलेख परिभाषित करें",
+            editHeaders: "शीर्षलेख संपादित करें", /* NEW */
+            submitSave: "जमा करें और सहेजें",
+            updateTemplate: "टेम्पलेट अपडेट करें", /* NEW */
+            updateReport: "रिपोर्ट अपडेट करें", /* NEW */
+            fillReport: "रिपोर्ट भरें",
+            editFillReport: "रिपोर्ट डेटा संपादित करें", /* NEW */
+            date: "दिनांक",
+            month: "माह",
+            generateReport: "रिपोर्ट जेनरेट करें",
+            no: "नहीं",
+            yes: "हाँ (स्वचालित गणना)",
+            allReportNames: "सभी रिपोर्ट नाम",
+            emptyMsgLine1: "अभी तक कोई टेम्पलेट नहीं बनाया गया है।",
+            emptyMsgLine2: "शुरू करने के लिए '+' पर क्लिक करें।",
+            confirmDeleteTemplate: (name) => `क्या आप वाकई टेम्पलेट "${name}" हटाना चाहते हैं? यह कार्रवाई पूर्ववत नहीं की जा सकती।`,
+            confirmDeleteHistory: (name, date) => `क्या आप वाकई सहेजी गई रिपोर्ट "${name} (${date})" हटाना चाहते हैं? यह कार्रवाई पूर्ववत नहीं की जा सकती।`,
+            columnNames: "स्तंभ नाम",
+            rowNames: "पंक्ति नाम",
+            col: "स्तंभ",
+            row: "पंक्ति",
+            total: "कुल",
+            generated: "जेनरेट किया गया",
+            months: ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"]
+        }
+    };
+
+    let currentLanguage = localStorage.getItem('appLanguage') || 'en';
+    
+    // --- State Management ---
+    let reports = JSON.parse(localStorage.getItem('myReports')) || [];
+    let generatedReports = JSON.parse(localStorage.getItem('generatedReports')) || [];
+    let tempConfig = {};
+    let currentReportIndex = null;
+    let currentScreen = 'home-screen';
+    let currentReportData = null;
+    
+    // --- Data Persistence (Local Storage) ---
+    function saveReportsToLocal() {
+        localStorage.setItem('myReports', JSON.stringify(reports));
+    }
+    
+    function saveHistoryToLocal() {
+        localStorage.setItem('generatedReports', JSON.stringify(generatedReports));
+    }
+
+    // Set initial language from storage and render home
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('lang-selector').value = currentLanguage;
+        setLanguage(currentLanguage);
+        showScreen('home-screen');
+    });
+
+    // --- Localization Functions ---
+    function translateText() {
+        const lang = currentLanguage;
+        
+        // Translate static text elements
+        document.querySelectorAll('[data-key]').forEach(el => {
+            const key = el.getAttribute('data-key');
+            if (translations[lang][key]) {
+                el.textContent = translations[lang][key];
+            }
+        });
+        
+        // Translate special elements (e.g., placeholder, options)
+        document.getElementById('app-title').textContent = translations[lang].appName;
+
+        document.getElementById('cfg-total-req').querySelector('option[value="no"]').textContent = translations[lang].no;
+        document.getElementById('cfg-total-req').querySelector('option[value="yes"]').textContent = translations[lang].yes;
+
+        document.getElementById('cfg-merged-heading').querySelector('option[value="no"]').textContent = translations[lang].no;
+        document.getElementById('cfg-merged-heading').querySelector('option[value="yes"]').textContent = translations[lang].yes;
+        
+        document.getElementById('cfg-date-format').querySelector('option[value="full"]').textContent = translations[lang].fullDate;
+        document.getElementById('cfg-date-format').querySelector('option[value="month"]').textContent = translations[lang].monthOnly;
+
+        document.getElementById('empty-msg').innerHTML = `${translations[lang].emptyMsgLine1}<br>${translations[lang].emptyMsgLine2}`;
+        
+        // Update header titles based on whether we are creating or editing
+        const isEditing = document.getElementById('cfg-id').value !== '';
+        document.getElementById('create-title-header').textContent = isEditing 
+            ? translations[lang].editReportDetails : translations[lang].newReportDetails;
+        
+        const isEditing2 = document.getElementById('cfg-id').value !== '';
+        document.getElementById('naming-title-header').textContent = isEditing2 
+            ? translations[lang].editHeaders : translations[lang].defineHeaders;
+        
+        // Update button text
+        document.getElementById('save-template-btn').textContent = isEditing2 
+            ? translations[lang].updateTemplate : translations[lang].submitSave;
+    }
+
+    function setLanguage(lang) {
+        currentLanguage = lang;
+        localStorage.setItem('appLanguage', lang);
+        translateText();
+        if (currentScreen === 'home-screen') renderHome();
+        if (currentScreen === 'history-screen') renderHistory();
+    }
+
+    // --- Utility Function for Merged Inputs ---
+    function toggleMergedInputs(value) {
+        document.getElementById('merged-inputs').style.display = value === 'yes' ? 'block' : 'none';
+    }
+
+    // --- Navigation Logic ---
+    function showScreen(screenId, reportData = null) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+        currentScreen = screenId;
+        
+        const downloadBtn = document.getElementById('download-btn');
+        const addBtn = document.getElementById('add-report-btn');
+        const backBtn = document.getElementById('back-btn');
+        const historyBtn = document.getElementById('history-btn');
+        
+        document.querySelector('header').style.display = 'grid';
+        document.querySelector('main').style.padding = '15px';
+        
+        backBtn.style.display = 'none';
+        addBtn.style.display = 'none';
+        downloadBtn.style.display = 'none';
+        historyBtn.style.display = 'none';
+
+        if(screenId === 'home-screen') {
+            addBtn.style.display = 'flex';
+            historyBtn.style.display = 'block';
+            renderHome();
+        } else if(screenId === 'history-screen') {
+            backBtn.style.display = 'flex';
+            renderHistory();
+        } else if(screenId === 'preview-screen') {
+            backBtn.style.display = 'flex';
+            downloadBtn.style.display = 'block';
+        } else if(screenId === 'create-screen-1') {
+            backBtn.style.display = 'flex';
+             // Reset ID when creating new
+            if (document.getElementById('cfg-id').value === '') {
+                resetCreateForm();
+            }
+        } else {
+            backBtn.style.display = 'flex';
+        }
+        
+        translateText();
+        document.querySelector('main').scrollTop = 0;
+    }
+
+    function handleBack() {
+        if(currentScreen === 'create-screen-1' || currentScreen === 'fill-screen') showScreen('home-screen');
+        else if(currentScreen === 'create-screen-2') showScreen('create-screen-1');
+        else if(currentScreen === 'preview-screen') {
+            if (currentReportData && currentReportData.isOld) {
+                showScreen('history-screen');
+            } else {
+                showScreen('fill-screen');
+            }
+        }
+        else if(currentScreen === 'history-screen') showScreen('home-screen');
+        else showScreen('home-screen');
+    }
+
+    // --- Template Creation/Editing Functions ---
+
+    // Function to clear or reset the creation form
+    function resetCreateForm() {
+        document.getElementById('cfg-id').value = '';
+        document.getElementById('cfg-name').value = '';
+        document.getElementById('cfg-title').value = '';
+        document.getElementById('cfg-desc').value = '';
+        document.getElementById('cfg-rows').value = '3';
+        document.getElementById('cfg-cols').value = '2';
+        document.getElementById('cfg-row-header').value = '';
+        document.getElementById('cfg-ques').value = '';
+        document.getElementById('cfg-total-req').value = 'no';
+        document.getElementById('cfg-merged-heading').value = 'no';
+        document.getElementById('cfg-merged-name').value = '';
+        document.getElementById('cfg-merged-from').value = '1';
+        document.getElementById('cfg-merged-to').value = '2';
+        document.getElementById('cfg-date-format').value = 'full';
+        toggleMergedInputs('no');
+        translateText(); // Update header to 'New Report Details'
+    }
+
+    // Wrapper function for the '+' button
+    function openCreateScreen() {
+        resetCreateForm();
+        showScreen('create-screen-1');
+    }
+
+    // Function to load existing template data for editing
+    function editReportTemplate(index) {
+        const rep = reports[index];
+        
+        // Step 1: Populate Screen 1 inputs
+        document.getElementById('cfg-id').value = rep.id; // CRITICAL: Existing ID
+        document.getElementById('cfg-name').value = rep.name;
+        document.getElementById('cfg-title').value = rep.title;
+        document.getElementById('cfg-desc').value = rep.desc;
+        document.getElementById('cfg-date-format').value = rep.dateFormat;
+        document.getElementById('cfg-rows').value = rep.rowCount;
+        document.getElementById('cfg-cols').value = rep.colCount;
+        document.getElementById('cfg-row-header').value = rep.rowHeaderName;
+        document.getElementById('cfg-total-req').value = rep.totalRequired ? 'yes' : 'no';
+        document.getElementById('cfg-ques').value = rep.question;
+
+        if (rep.mergedConfig) {
+            document.getElementById('cfg-merged-heading').value = 'yes';
+            document.getElementById('cfg-merged-name').value = rep.mergedConfig.name;
+            document.getElementById('cfg-merged-from').value = rep.mergedConfig.from;
+            document.getElementById('cfg-merged-to').value = rep.mergedConfig.to;
+            toggleMergedInputs('yes');
+        } else {
+            document.getElementById('cfg-merged-heading').value = 'no';
+            toggleMergedInputs('no');
+        }
+
+        // Store existing names temporarily for Screen 2
+        tempConfig = {
+            ...rep, // Copy all existing properties
+            isEditing: true // Flag to know we are editing
+        };
+
+        showScreen('create-screen-1');
+    }
+
+
+    // Step 1.5/2: Go to Naming/Editing Headers
+    function goToNaming() {
+        const id = document.getElementById('cfg-id').value; // Get existing ID or empty string
+        const name = document.getElementById('cfg-name').value;
+        const title = document.getElementById('cfg-title').value;
+        const rows = parseInt(document.getElementById('cfg-rows').value);
+        const cols = parseInt(document.getElementById('cfg-cols').value);
+        const rowHeader = document.getElementById('cfg-row-header').value;
+        const mergedRequired = document.getElementById('cfg-merged-heading').value === 'yes';
+
+        if(!name || !title || !rows || !cols || !rowHeader) {
+            alert("Please fill in Name, Title, Row/Col counts, and Row Header Name.");
+            return;
+        }
+
+        let mergedConfig = null;
+        if (mergedRequired) {
+            const mergedName = document.getElementById('cfg-merged-name').value;
+            const mergedFrom = parseInt(document.getElementById('cfg-merged-from').value);
+            const mergedTo = parseInt(document.getElementById('cfg-merged-to').value);
+
+            if (!mergedName || isNaN(mergedFrom) || isNaN(mergedTo)) {
+                alert("Please complete all Merged Heading fields.");
+                return;
+            }
+            if (mergedFrom > mergedTo || mergedFrom < 1 || mergedTo > cols) {
+                alert(`Merged Column range (From ${mergedFrom} to ${mergedTo}) must be valid within 1 and ${cols}.`);
+                return;
+            }
+            mergedConfig = { name: mergedName, from: mergedFrom, to: mergedTo };
+        }
+
+        // Set the new/updated config data
+        tempConfig = {
+            id: id ? parseInt(id) : Date.now(), // Use existing ID or generate new one
+            name,
+            title,
+            desc: document.getElementById('cfg-desc').value,
+            dateFormat: document.getElementById('cfg-date-format').value, 
+            rowCount: rows,
+            colCount: cols,
+            rowHeaderName: rowHeader,
+            totalRequired: document.getElementById('cfg-total-req').value === 'yes',
+            mergedConfig: mergedConfig,
+            question: document.getElementById('cfg-ques').value,
+            rowNames: tempConfig.isEditing ? tempConfig.rowNames : [], // Preserve existing names if editing
+            colNames: tempConfig.isEditing ? tempConfig.colNames : []  // Preserve existing names if editing
+        };
+        
+        tempConfig.isEditing = id !== ''; // Ensure flag is set for screen 2 UI update
+        
+        // --- Render Screen 2 ---
+        const lang = currentLanguage;
+        const colNamesTitle = translations[lang].columnNames || "Column Names";
+        const rowNamesTitle = translations[lang].rowNames || "Row Names";
+        const colPlaceholder = translations[lang].col || "Col";
+        const rowPlaceholder = translations[lang].row || "Row";
+
+        const container = document.getElementById('naming-inputs');
+        container.innerHTML = `<h4>${colNamesTitle}</h4>`;
+        
+        for(let i=0; i<cols; i++) {
+            let placeholder = `${colPlaceholder} ${i+1} Name (Index: ${i+1})`;
+            let value = tempConfig.colNames[i] || ''; // Populate with existing name
+            container.innerHTML += `<div class="form-group"><input type="text" placeholder="${placeholder}" value="${value}" class="col-name-input"></div>`;
+        }
+
+        container.innerHTML += `<h4>${rowNamesTitle}</h4>`;
+        for(let i=0; i<rows; i++) {
+            let value = tempConfig.rowNames[i] || ''; // Populate with existing name
+            container.innerHTML += `<div class="form-group"><input type="text" placeholder="${rowPlaceholder} ${i+1} Name" value="${value}" class="row-name-input"></div>`;
+        }
+
+        showScreen('create-screen-2');
+    }
+
+    // Step 2/3: Save/Update Template
+    function saveReportTemplate() {
+        const colInputs = document.querySelectorAll('.col-name-input');
+        const rowInputs = document.querySelectorAll('.row-name-input');
+        
+        tempConfig.colNames = Array.from(colInputs).map(i => i.value || (translations[currentLanguage].col || 'Col') + ' ' + (Math.random()*100).toFixed(0));
+        tempConfig.rowNames = Array.from(rowInputs).map(i => i.value || (translations[currentLanguage].row || 'Row') + ' ' + (Math.random()*100).toFixed(0));
+
+        const existingIndex = reports.findIndex(rep => rep.id === tempConfig.id);
+        
+        if (existingIndex !== -1) {
+            // EDIT/UPDATE existing template
+            reports[existingIndex] = tempConfig;
+            
+            // NOTE: When a template is edited, we cannot update existing generated reports.
+            // The user must re-edit or re-fill those reports if they want to apply new names/structure.
+            
+        } else {
+            // CREATE new template
+            reports.push(tempConfig);
+        }
+        
+        saveReportsToLocal(); 
+        tempConfig = {}; // Clear temporary config
+        
+        showScreen('home-screen');
+    }
+    
+    // --- Delete Template ---
+    function deleteReportTemplate(id) {
+        const index = reports.findIndex(rep => rep.id === id);
+        if (index === -1) return;
+        
+        const lang = currentLanguage;
+        const reportName = reports[index].name;
+        
+        if (confirm(translations[lang].confirmDeleteTemplate(reportName))) {
+            const templateId = reports[index].id;
+            
+            // Remove all associated generated reports
+            generatedReports = generatedReports.filter(r => r.templateId !== templateId);
+            saveHistoryToLocal(); 
+
+            // Remove the template
+            reports.splice(index, 1);
+            saveReportsToLocal(); 
+            renderHome();
+        }
+    }
+
+    // --- Render Home (UPDATED with Edit Button) ---
+    function renderHome() {
+        const list = document.getElementById('report-list');
+        const emptyMsg = document.getElementById('empty-msg');
+        list.innerHTML = '';
+        
+        if(reports.length === 0) {
+            emptyMsg.style.display = 'block';
+            return;
+        } else {
+            emptyMsg.style.display = 'none';
+        }
+
+        reports.forEach((rep, index) => {
+            const card = document.createElement('div');
+            card.className = 'report-card';
+            
+            const info = document.createElement('div');
+            info.className = 'report-info';
+            info.innerHTML = `<strong style="font-size:1.1rem">${rep.name}</strong><div style="color:#666; font-size:0.9rem; margin-top:4px;">${rep.title}</div>`;
+            // Clicks on the info area go to the fill screen
+            info.onclick = () => openFillScreen(rep.id); 
+            
+            const actionIcons = document.createElement('div');
+            actionIcons.className = 'action-icons';
+            
+            // Edit Icon
+            const editIcon = document.createElement('span');
+            editIcon.className = 'edit-icon';
+            editIcon.innerHTML = '&#9998;'; // Pencil Icon
+            editIcon.title = 'Edit Template';
+            editIcon.onclick = (e) => {
+                e.stopPropagation();
+                editReportTemplate(index); // Pass the index
+            };
+            
+            // Delete Icon
+            const deleteIcon = document.createElement('span');
+            deleteIcon.className = 'delete-icon';
+            deleteIcon.innerHTML = '&#10005;'; // X Icon
+            deleteIcon.title = 'Delete Template';
+            deleteIcon.onclick = (e) => {
+                e.stopPropagation();
+                deleteReportTemplate(rep.id); // Pass the ID
+            };
+
+            actionIcons.appendChild(editIcon);
+            actionIcons.appendChild(deleteIcon);
+            
+            card.appendChild(info);
+            card.appendChild(actionIcons);
+            list.appendChild(card);
+        });
+        translateText();
+    }
+
+    // --- Fill Data (NEW: Accepts ID, handles Edit Report) ---
+    function openFillScreen(templateId, historyData = null) {
+        currentReportIndex = reports.findIndex(rep => rep.id === templateId);
+        const rep = reports[currentReportIndex];
+        const lang = currentLanguage;
+
+        if (rep) {
+            document.getElementById('fill-template-id').value = templateId;
+
+            // Set Title based on whether we are creating or editing a report record
+            document.getElementById('fill-report-id').value = historyData ? historyData.id : '';
+            document.getElementById('fill-title').innerText = historyData 
+                ? translations[lang].editFillReport 
+                : `${translations[lang].fillReport}: ${rep.name}`;
+            document.getElementById('fill-generate-btn').textContent = historyData
+                ? translations[lang].updateReport
+                : translations[lang].generateReport;
+
+
+            // --- Date Input Logic ---
+            const dateContainer = document.getElementById('fill-date-container');
+            dateContainer.innerHTML = '';
+
+            const fillDateInputId = 'fill-date-input';
+            let initialDateValue = new Date(); 
+            
+            if (rep.dateFormat === 'month') {
+                const monthLabel = translations[lang].month;
+                const months = translations[lang].months;
+                
+                let monthSelectHtml = `<label>${monthLabel}</label><select id="${fillDateInputId}" style="width:100%;">`;
+                months.forEach((name, i) => {
+                    const monthValue = String(i + 1).padStart(2, '0');
+                    monthSelectHtml += `<option value="${monthValue}">${name}</option>`;
+                });
+                monthSelectHtml += '</select>';
+                dateContainer.innerHTML = monthSelectHtml;
+                
+                // Set initial value (current month or existing month from historyData)
+                let initialMonth = historyData ? historyData.generatedDate.substring(0, 2) : String(initialDateValue.getMonth() + 1).padStart(2, '0');
+                if(document.getElementById(fillDateInputId)) document.getElementById(fillDateInputId).value = initialMonth;
+
+            } else {
+                const dateLabel = translations[lang].date;
+                dateContainer.innerHTML = `<label>${dateLabel}</label><input type="date" id="${fillDateInputId}">`;
+                
+                // Set initial value (current date or existing date from historyData)
+                let initialDate = historyData ? historyData.generatedDate : initialDateValue.toISOString().substring(0, 10);
+                if(document.getElementById(fillDateInputId)) document.getElementById(fillDateInputId).value = initialDate;
+            }
+            // --- End Date Input Logic ---
+
+            // --- Question Input ---
+            const qContainer = document.getElementById('fill-question-container');
+            if(rep.question) {
+                qContainer.style.display = 'block';
+                document.getElementById('fill-question-label').innerText = rep.question;
+                document.getElementById('fill-answer').value = historyData ? historyData.questionAnswer.answer : '';
+            } else {
+                qContainer.style.display = 'none';
+                document.getElementById('fill-answer').value = '';
+            }
+
+            // --- Grid Data Inputs ---
+            const container = document.getElementById('fill-inputs');
+            container.innerHTML = '';
+
+            rep.colNames.forEach((colName, cIdx) => {
+                const fieldset = document.createElement('div');
+                fieldset.style.marginBottom = "20px";
+                fieldset.innerHTML = `<div style="background:#eee; padding:10px; font-weight:bold; border-radius:4px; margin-bottom:10px;">${colName}</div>`;
+                
+                rep.rowNames.forEach((rowName, rIdx) => {
+                    const div = document.createElement('div');
+                    div.className = 'form-group';
+                    div.style.paddingLeft = "10px";
+                    div.style.borderLeft = "2px solid #eee";
+                    
+                    const existingValue = historyData ? historyData.gridData[`${cIdx}-${rIdx}`] || '' : '';
+
+                    div.innerHTML = `
+                        <label style="font-weight:normal; font-size:0.9rem;">${colName} in ${rowName}:</label>
+                        <input type="text" placeholder="${colName} (${rowName})" data-col="${cIdx}" data-row="${rIdx}" class="data-cell-input" value="${existingValue}">
+                    `;
+                    fieldset.appendChild(div);
+                });
+                container.appendChild(fieldset);
+            });
+
+            showScreen('fill-screen');
+        } else {
+            alert('Template not found.');
+            showScreen('home-screen');
+        }
+    }
+    
+    // Function used by the Edit button on history screen
+    function editSavedReport(reportId) {
+        const historyData = generatedReports.find(r => r.id === reportId);
+        if (historyData) {
+            // Find the template ID from the history data
+            const templateId = historyData.templateId; 
+            // Load the fill screen using the template ID and pre-fill with history data
+            openFillScreen(templateId, historyData); 
+        } else {
+            alert('Report history not found.');
+        }
+    }
+
+
+    // --- Step 5: Generate Report View & Save History (UPDATED to handle Edit) ---
+    function generateReportView() {
+        const templateId = document.getElementById('fill-template-id').value;
+        const rep = reports.find(r => r.id == templateId); // Find by ID
+        
+        if (!rep) { alert('Error: Template not found.'); return; }
+        
+        const fillDateInput = document.getElementById('fill-date-input').value;
+        const historyId = document.getElementById('fill-report-id').value;
+        const answer = document.getElementById('fill-answer').value;
+
+        let generatedDateDisplay;
+        if (rep.dateFormat === 'month') {
+            const monthIndex = parseInt(fillDateInput, 10) - 1;
+            const year = new Date().getFullYear();
+            generatedDateDisplay = `${String(monthIndex + 1).padStart(2, '0')}/${year}`; // Save as MM/YYYY
+        } else {
+            generatedDateDisplay = fillDateInput; // Save as YYYY-MM-DD
+        }
+        
+        const inputs = document.querySelectorAll('.data-cell-input');
+        const gridData = {}; 
+        
+        inputs.forEach(input => {
+            const c = parseInt(input.getAttribute('data-col'));
+            const r = parseInt(input.getAttribute('data-row'));
+            gridData[`${c}-${r}`] = input.value;
+        });
+        
+        // Final object to save/update
+        const newReportData = {
+            reportName: rep.name,
+            reportTitle: rep.title,
+            generatedDate: generatedDateDisplay, // e.g., '2025-12-10' or '12/2025'
+            questionAnswer: { question: rep.question, answer: answer },
+            description: rep.desc,
+            rowHeaderName: rep.rowHeaderName,
+            colNames: rep.colNames,
+            rowNames: rep.rowNames,
+            gridData: gridData,
+            totalRequired: rep.totalRequired,
+            mergedConfig: rep.mergedConfig,
+            id: historyId ? parseInt(historyId) : Date.now(), // Use existing ID or generate new
+            templateId: rep.id
+        };
+        
+        const existingIndex = generatedReports.findIndex(r => r.id === newReportData.id);
+
+        if (existingIndex !== -1) {
+            // EDIT/UPDATE existing report
+            generatedReports[existingIndex] = newReportData;
+        } else {
+            // CREATE new report
+            generatedReports.push(newReportData);
+        }
+        
+        saveHistoryToLocal(); 
+        currentReportData = { ...newReportData, isOld: false }; // Set for preview screen
+        
+        displayReportPreview(currentReportData);
+    }
+
+    // --- Function to display the report HTML (Minor update for month display) ---
+    function displayReportPreview(data) {
+        const rep = reports.find(r => r.id === data.templateId); // Get the template structure
+        
+        const merged = data.mergedConfig;
+        const colCount = data.colNames.length;
+        let colTotals = new Array(colCount).fill(0);
+        const lang = currentLanguage;
+
+        // Display Formatting for Date (Use template format to determine display style)
+        let displayDate = data.generatedDate;
+        if (rep.dateFormat === 'month') {
+            const [monthNum, year] = data.generatedDate.split('/');
+            const monthIndex = parseInt(monthNum, 10) - 1;
+            displayDate = `${translations[lang].months[monthIndex]} ${year}`;
+        }
+        
+        // NOTE: The rest of the preview logic remains mostly the same.
+        
+        let html = `
+            <div style="width:100%; font-family:serif; color:black;">
+                <h2 class="center-text" style="margin-bottom:5px;">${data.reportTitle}</h2>
+                ${data.questionAnswer.question ? `<p class="center-text" style="margin-top:0; font-style:italic;"><strong>Q:</strong> ${data.questionAnswer.question} <br> <strong>A:</strong> ${data.questionAnswer.answer}</p>` : ''}
+                
+                <div class="pdf-meta">
+                    <span style="flex:1;"><strong>${translations[lang].date}:</strong> ${displayDate}</span>
+                    <span style="flex:1; text-align:right; font-size:0.9rem;">${data.description ? data.description : ''}</span>
+                </div>
+
+                <table>
+                    <thead>
+        `;
+        
+        // 1. Merged Column Heading Row (if configured)
+        if (merged) {
+            const mergedStartIndex = merged.from - 1; 
+            const mergedEndIndex = merged.to - 1; 
+            const mergedSpan = merged.to - merged.from + 1;
+            
+            html += `<tr>`;
+            html += `<th rowspan="2" style="width:10%; text-align:left; vertical-align:middle; background:#f0f0f0;">${data.rowHeaderName}</th>`;
+            
+            let currentColumnIndex = 0;
+            
+            // Columns before the merge (span 2 rows and show individual name)
+            while (currentColumnIndex < mergedStartIndex) {
+                html += `<td rowspan="2" style="vertical-align:middle; background:#e8e8e8; font-weight:bold;">${data.colNames[currentColumnIndex]}</td>`;
+                currentColumnIndex++;
+            }
+            
+            // Merged Column (span across its width)
+            html += `<th colspan="${mergedSpan}" style="background:#ddd; font-weight:bold;">${merged.name}</th>`;
+            currentColumnIndex = mergedEndIndex + 1;
+            
+            // Columns after the merge (span 2 rows and show individual name)
+            while (currentColumnIndex < colCount) {
+                html += `<td rowspan="2" style="vertical-align:middle; background:#e8e8e8; font-weight:bold;">${data.colNames[currentColumnIndex]}</td>`;
+                currentColumnIndex++;
+            }
+            html += `</tr>`;
+        }
+        
+        // 2. Individual Column Names Row (Second row of header)
+        html += `<tr>`;
+        if (!merged) {
+            html += `<th style="text-align:left;">${data.rowHeaderName}</th>`;
+            html += `${data.colNames.map(c => `<th>${c}</th>`).join('')}`;
+        } else {
+            let currentColumnIndex = merged.from - 1;
+            while (currentColumnIndex <= merged.to - 1) {
+                 html += `<th>${data.colNames[currentColumnIndex]}</th>`;
+                 currentColumnIndex++;
+            }
+        }
+        
+        html += `</tr></thead><tbody>`;
+
+
+        // 3. Data Rows
+        data.rowNames.forEach((rowName, rIdx) => {
+            html += `<tr>`;
+            html += `<td style="font-weight:bold; text-align:left; background:#fafafa;">${rowName}</td>`;
+            
+            data.colNames.forEach((colName, cIdx) => {
+                const val = data.gridData[`${cIdx}-${rIdx}`] || '';
+                
+                // Calculate Total Logic (as before)
+                if(data.totalRequired && val) {
+                    let num;
+                    if (lang === 'hi' && /[\u0966-\u096F]/.test(val)) {
+                        num = parseFloat(val.replace(/[\u0966-\u096F]/g, d => '0123456789'[d.charCodeAt(0) - 0x0966]));
+                    } else {
+                        num = parseFloat(val);
+                    }
+
+                    if(!isNaN(num)) {
+                        colTotals[cIdx] += num;
+                    }
+                }
+                
+                html += `<td>${val}</td>`;
+            });
+
+            html += `</tr>`;
+        });
+
+        // 4. Total Row Logic
+        if(data.totalRequired) {
+            html += `<tr style="font-weight:bold; background-color:#e0e0e0;">`;
+            html += `<td style="text-align:left;">${translations[lang].total}</td>`;
+            colTotals.forEach(total => {
+                let tDisplay = Math.round(total * 100) / 100;
+                
+                if (lang === 'hi') {
+                    tDisplay = String(tDisplay).replace(/[0-9]/g, d => '\u0966\u0967\u0968\u0969\u0970\u0971\u0972\u0973\u0974\u0975'[d]);
+                }
+
+                html += `<td>${tDisplay}</td>`;
+            });
+            html += `</tr>`;
+        }
+
+        html += `</tbody></table></div>`;
+
+        document.getElementById('pdf-content').innerHTML = html;
+        showScreen('preview-screen');
+    }
+
+    // --- Download PDF (Unchanged) ---
+    function downloadPDF() {
+        if (!currentReportData) {
+            alert("No report data loaded.");
+            return;
+        }
+        
+        const element = document.getElementById('pdf-content');
+        
+        const reportDate = currentReportData.generatedDate; 
+        const datePart = reportDate.replace(/[\s\/\-]/g, '_'); 
+        const namePart = currentReportData.reportName.replace(/[^a-z0-9_]/gi, ''); 
+        const filename = `${datePart}_${namePart}.jpeg`;
+
+        const opt = {
+            margin:       5,
+            image:        { type: 'jpeg', quality: 0.95 },
+            html2canvas:  { 
+                scale: 2, 
+                logging: false, 
+                useCORS: false 
+            }
+        };
+
+        html2pdf().from(element).set(opt).outputImg('datauristring').then(function (dataUri) {
+            
+            const link = document.createElement('a');
+            link.href = dataUri; 
+            link.download = filename; 
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            setTimeout(() => {
+                alert(`Download started: ${filename}\nPlease check your phone's 'Downloads' folder or 'Gallery'.`);
+            }, 500);
+
+        }).catch(error => {
+            console.error('Error generating image:', error);
+            alert('Error generating report image. Please check console for details.');
+        });
+    }
+
+    // --- History Feature Functions (UPDATED with Edit Button) ---
+    
+    function populateReportNameFilter() {
+        const select = document.getElementById('filter-name');
+        const lang = currentLanguage;
+        select.innerHTML = `<option value="">${translations[lang].allReportNames}</option>`;
+
+        const uniqueNames = [...new Set(generatedReports.map(r => r.reportName))].sort();
+
+        uniqueNames.forEach(name => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            select.appendChild(option);
+        });
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('history-list');
+        const filterDate = document.getElementById('filter-date').value;
+        const filterName = document.getElementById('filter-name').value;
+        const lang = currentLanguage;
+        
+        populateReportNameFilter();
+        
+        let filteredReports = generatedReports.slice().reverse();
+
+        if (filterDate) {
+            filteredReports = filteredReports.filter(r => r.generatedDate.includes(filterDate));
+        }
+        if (filterName) {
+            filteredReports = filteredReports.filter(r => r.reportName === filterName);
+        }
+        
+        list.innerHTML = '';
+
+        if (filteredReports.length === 0) {
+            list.innerHTML = `<p style="text-align:center; color:#888; margin-top:20px;">No matching reports found.</p>`;
+            return;
+        }
+
+        filteredReports.forEach((report) => {
+            const item = document.createElement('div');
+            item.className = 'history-item';
+
+            const info = document.createElement('div');
+            info.className = 'report-info-history';
+            
+            // Format the date for display only
+            const template = reports.find(r => r.id === report.templateId);
+            let displayDate = report.generatedDate;
+            if (template && template.dateFormat === 'month') {
+                const [monthNum, year] = report.generatedDate.split('/');
+                const monthIndex = parseInt(monthNum, 10) - 1;
+                displayDate = `${translations[lang].months[monthIndex]} ${year}`;
+            }
+
+            info.innerHTML = `
+                <strong style="font-size:1.05rem;">${report.reportName}</strong>
+                <br>
+                <small style="color:#666;">${translations[lang].generated}: ${displayDate}</small>
+            `;
+            // Clicks on the info area go to the preview screen
+            info.onclick = () => viewOldReport(report); 
+
+            const actionIcons = document.createElement('div');
+            actionIcons.className = 'action-icons';
+
+            // Edit Icon
+            const editIcon = document.createElement('span');
+            editIcon.className = 'edit-icon';
+            editIcon.innerHTML = '&#9998;'; // Pencil Icon
+            editIcon.title = 'Edit Report Data';
+            editIcon.onclick = (e) => {
+                e.stopPropagation();
+                editSavedReport(report.id); 
+            };
+            
+            // View/Preview Icon
+            const viewIcon = document.createElement('span');
+            viewIcon.className = 'view-icon';
+            viewIcon.innerHTML = '&#128065;'; // Eye Icon
+            viewIcon.title = 'View Report';
+            viewIcon.onclick = (e) => {
+                e.stopPropagation();
+                viewOldReport(report);
+            };
+
+            // Delete Icon
+            const deleteIcon = document.createElement('span');
+            deleteIcon.className = 'delete-icon';
+            deleteIcon.innerHTML = '&#10005;';
+            deleteIcon.title = 'Delete Report';
+            deleteIcon.onclick = (e) => {
+                e.stopPropagation();
+                deleteSavedReport(report.id); 
+            };
+            
+            actionIcons.appendChild(editIcon);
+            actionIcons.appendChild(viewIcon);
+            actionIcons.appendChild(deleteIcon);
+            
+            item.appendChild(info);
+            item.appendChild(actionIcons);
+            list.appendChild(item);
+        });
+    }
+
+    // --- Delete Saved Report (Unchanged logic) ---
+    function deleteSavedReport(reportId) {
+        const reportToDelete = generatedReports.find(r => r.id === reportId);
+        if (!reportToDelete) return;
+        const lang = currentLanguage;
+        
+        // Find the template to correctly format the date for the confirmation message
+        const template = reports.find(r => r.id === reportToDelete.templateId);
+        let displayDate = reportToDelete.generatedDate;
+        if (template && template.dateFormat === 'month') {
+            const [monthNum, year] = reportToDelete.generatedDate.split('/');
+            const monthIndex = parseInt(monthNum, 10) - 1;
+            displayDate = `${translations[lang].months[monthIndex]} ${year}`;
+        }
+
+
+        if (confirm(translations[lang].confirmDeleteHistory(reportToDelete.reportName, displayDate))) {
+            
+            generatedReports = generatedReports.filter(r => r.id !== reportId);
+            saveHistoryToLocal(); 
+            
+            renderHistory();
+        }
+    }
+
+    function viewOldReport(reportData) {
+        currentReportData = reportData;
+        currentReportData.isOld = true; 
+        displayReportPreview(reportData);
+    }
+</script>
+</body>
+</html>
